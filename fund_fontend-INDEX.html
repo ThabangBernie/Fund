@@ -1,0 +1,313 @@
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fund Information System</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            background: #60c5ffe8;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 2px 10px rgba(22, 22, 21, 0.52);
+        }
+
+        h1 {
+            text-align: center;
+            color: #5f5f5fbb;
+            margin-bottom: 30px;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #220101ff;
+        }
+
+        .error {
+            background: #41485eff;
+            color: #db0f0fa8;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 10px 0;
+            border: 1px solid #f7a9bcff;
+        }
+
+        .funds-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .fund-item {
+            background: #d4eaffff;
+            padding: 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            border: 1px solid #8f7f7fff;
+            transition: all 0.3s ease;
+        }
+
+        .fund-item:hover {
+            background: #dbdaffff;
+            border-color: #1100ffff;
+        }
+
+        .fund-name {
+            font-weight: bold;
+            color: #353030e7;
+            margin-bottom: 5px;
+        }
+
+        .fund-details {
+            display: flex;
+            gap: 15px;
+            color: #837878cc;
+        }
+
+        .nav {
+            color: #0026fff1;
+            font-weight: bold;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px;
+            color: #797979e5;
+        }
+
+        /*SO FOR THE Modal Styles*/
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.34);
+            z-index: 1000;
+        }
+
+        .modal-content {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            max-width: 500px;
+            width: 90%;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        .close {
+            position: absolute;
+            top: 15px;
+            right: 20px;
+            font-size: 24px;
+            cursor: pointer;
+            color: #535151d7;
+        }
+
+        .modal h2 {
+            margin-bottom: 20px;
+            color: #272424ea;
+        }
+
+        .detail-item {
+            margin: 10px 0;
+            padding: 10px 0;
+            border-bottom: 1px solid #ffffffef;
+        }
+
+        .retry-btn {
+            background: #00b7ffd5;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+
+        .retry-btn:hover {
+            background: #0467d1da;
+        }
+
+
+
+
+
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Fund Information System</h1>
+        
+        <div id="loading" class="loading">
+            Funds Loading...
+        </div>
+
+        <div id="error" class="error" style="display: none;"></div>
+
+        <div id="fundsList" class="funds-list"></div>
+    </div>
+
+    <!-- Modal for fund details -->
+    <div id="modal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal()">&times;</span>
+            <div id="modalBody"></div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:5000/api';
+
+        // IT MUST LOAD THE FUNDS THE  page opens
+        window.addEventListener('DOMContentLoaded', loadFunds);
+
+        async function loadFunds() {
+            showLoading();
+            hideError();
+
+
+// NOW IM USING THE TRY-CATCH FOR HANDLING ERRORS AND FINALLY FOR EXECUTION ANYWAY
+            try {
+                const response = await fetch(`${API_BASE}/funds`);
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                
+                const funds = await response.json();
+                displayFunds(funds);
+                
+            } catch (error) {
+                showError('Failed to load funds. Please check if the backend server is running.');
+                console.error('Error:', error);
+            } finally {
+                hideLoading();
+            }
+        }
+
+        function displayFunds(funds) {
+            const container = document.getElementById('fundsList');
+            
+            // NOW TO HANDLE THE EMPTY LIST "GRACEFULLY" lol
+            if (!funds || funds.length === 0) {
+                container.innerHTML = '<div class="empty-state">No funds available</div>';
+                return;
+            }
+
+            container.innerHTML = funds.map(fund => `
+                <div class="fund-item" onclick="showFundDetails(${fund.id})">
+                    <div class="fund-name">${fund.name}</div>
+                    <div class="fund-details">
+                        <span>Currency: ${fund.currency}</span>
+                        <span class="nav">NAV: ${fund.nav}</span>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function showFundDetails(fundId) {
+            showLoading();
+            
+            try {
+                const response = await fetch(`${API_BASE}/funds/${fundId}`);
+                
+                if (!response.ok) {
+                    throw new Error('Fund not found');
+                }
+                
+                const fund = await response.json();
+                showModal(fund);
+                
+            } catch (error) {
+                showError('Failed to load fund details.');
+            } finally {
+                hideLoading();
+            }
+        }
+
+        function showModal(fund) {
+            const modal = document.getElementById('modal');
+            const modalBody = document.getElementById('modalBody');
+            
+            modalBody.innerHTML = `
+                <h2>${fund.name}</h2>
+                <div class="detail-item">
+                    <strong>ID:</strong> ${fund.id}
+                </div>
+                <div class="detail-item">
+                    <strong>Currency:</strong> ${fund.currency}
+                </div>
+                <div class="detail-item">
+                    <strong>Net Asset Value:</strong> ${fund.nav}
+                </div>
+                ${fund.description ? `
+                <div class="detail-item">
+                    <strong>Description:</strong> ${fund.description}
+                </div>
+                ` : ''}
+            `;
+            
+            modal.style.display = 'block';
+        }
+
+        function closeModal() {
+            document.getElementById('modal').style.display = 'none';
+        }
+
+        function showLoading() {
+            document.getElementById('loading').style.display = 'block';
+        }
+
+        function hideLoading() {
+            document.getElementById('loading').style.display = 'none';
+        }
+
+        function showError(message) {
+            const errorDiv = document.getElementById('error');
+            errorDiv.innerHTML = `
+                ${message}
+                <button class="retry-btn" onclick="loadFunds()">Try Again</button>
+            `;
+            errorDiv.style.display = 'block';
+        }
+
+        function hideError() {
+            document.getElementById('error').style.display = 'none';
+        }
+
+        // CLICK OUTSIDE TO CLOSE MODAL
+        window.onclick = function(event) {
+            const modal = document.getElementById('modal');
+            if (event.target === modal) {
+                closeModal();
+            }
+        }
+    </script>
+</body>
+</html>
+
+
+
